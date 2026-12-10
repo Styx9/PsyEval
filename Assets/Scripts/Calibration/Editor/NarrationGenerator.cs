@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using PsyEval.Lift;
+using PsyEval.Office;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -15,6 +16,11 @@ namespace PsyEval.Calibration.EditorTools
     {
         const string PiperExe = "Tools/piper/piper/piper.exe";
         const string VoiceModel = "Tools/piper/ro_RO-mihai-medium.onnx";
+
+        // length_scale > 1 = vorbeste mai rar, sentence_silence = pauza dupa fiecare propozitie,
+        // noise_scale / noise_w = cat de variata e intonatia si ritmul
+        const string CalmVoice = "--length_scale 1.12 --sentence_silence 0.35";
+        const string PanickedVoice = "--length_scale 0.88 --noise_scale 0.9 --noise_w 1.0 --sentence_silence 0.15";
 
         [MenuItem("PsyEval/Generează vocea pentru scena deschisă (Piper TTS)")]
         static void Generate()
@@ -30,6 +36,7 @@ namespace PsyEval.Calibration.EditorTools
 
             // adunam toate textele din scena: id -> text
             var lines = new Dictionary<string, string>();
+            var panickedLines = new Dictionary<string, string>(); // citite cu vocea agitata
 
             CalibrationRoom room = Object.FindAnyObjectByType<CalibrationRoom>();
             if (room != null)
@@ -50,6 +57,25 @@ namespace PsyEval.Calibration.EditorTools
                 lines[LiftScenario.IntroKey] = CalibrationRoom.MessageSpeech(LiftScenario.IntroTitle, LiftScenario.IntroBody);
                 lines[LiftScenario.DispatcherKey] = LiftScenario.DispatcherText;
                 lines[LiftScenario.ChoiceKey] = LiftScenario.ChoiceQuestion;
+                lines[LiftScenario.PassengerChoiceKey] = LiftScenario.PassengerChoiceQuestion;
+                lines[LiftScenario.TechnicianKey] = LiftScenario.TechnicianText;
+                lines[LiftScenario.PassengerFinalKey] = LiftScenario.PassengerFinalText; // usurat, deci cu vocea calma
+                lines[LiftScenario.OutroKey] = CalibrationRoom.MessageSpeech(LiftScenario.OutroTitle, LiftScenario.OutroBody);
+
+                for (int i = 0; i < LiftScenario.PassengerPanicLines.Length; i++)
+                    panickedLines[LiftScenario.PassengerKeyPrefix + (i + 1)] = LiftScenario.PassengerPanicLines[i];
+                for (int i = 0; i < LiftScenario.PassengerReactions.Length; i++)
+                    panickedLines[LiftScenario.PassengerReactionKeyPrefix + (i + 1)] = LiftScenario.PassengerReactions[i];
+            }
+
+            OfficeScenario office = Object.FindAnyObjectByType<OfficeScenario>();
+            if (office != null)
+            {
+                lines[OfficeScenario.IntroKey] = CalibrationRoom.MessageSpeech(OfficeScenario.IntroTitle, OfficeScenario.IntroBody);
+
+                // colega: deocamdata cu vocea de barbat (calma), pana avem inregistrarile
+                for (int i = 0; i < OfficeScenario.ColleagueLines.Length; i++)
+                    lines[OfficeScenario.ColleagueKeyPrefix + (i + 1)] = OfficeScenario.ColleagueLines[i];
             }
 
             if (lines.Count == 0)
@@ -64,12 +90,19 @@ namespace PsyEval.Calibration.EditorTools
             foreach (string oldFile in Directory.GetFiles(folder, "*.wav*"))
                 File.Delete(oldFile);
 
-            int done = 0;
+            // fiecare replica, cu vocea ei: calma pentru narator, agitata pentru pasager
+            var jobs = new List<(string key, string text, string voice)>();
             foreach (var line in lines)
+                jobs.Add((line.Key, line.Value, CalmVoice));
+            foreach (var line in panickedLines)
+                jobs.Add((line.Key, line.Value, PanickedVoice));
+
+            int done = 0;
+            foreach (var job in jobs)
             {
-                EditorUtility.DisplayProgressBar("Piper TTS", line.Key, (float)done / lines.Count);
-                string text = line.Value.Replace("\n", " ");
-                bool ok = RunPiper(exe, model, text, Path.Combine(folder, line.Key + ".wav"));
+                EditorUtility.DisplayProgressBar("Piper TTS", job.key, (float)done / jobs.Count);
+                string text = job.text.Replace("\n", " ");
+                bool ok = RunPiper(exe, model, job.voice, text, Path.Combine(folder, job.key + ".wav"));
                 if (!ok) break;
                 done++;
             }
@@ -79,12 +112,11 @@ namespace PsyEval.Calibration.EditorTools
             UnityEngine.Debug.Log("Vocea a fost generata: " + done + " fisiere in " + folder);
         }
 
-        static bool RunPiper(string exe, string model, string text, string wavPath)
+        static bool RunPiper(string exe, string model, string voice, string text, string wavPath)
         {
             ProcessStartInfo info = new ProcessStartInfo();
             info.FileName = exe;
-            // length_scale > 1 = vorbeste mai rar, sentence_silence = pauza dupa fiecare propozitie
-            info.Arguments = "--model \"" + model + "\" --output_file \"" + wavPath + "\" --length_scale 1.12 --sentence_silence 0.35";
+            info.Arguments = "--model \"" + model + "\" --output_file \"" + wavPath + "\" " + voice;
             info.WorkingDirectory = Path.GetDirectoryName(exe);
             info.UseShellExecute = false;
             info.RedirectStandardInput = true;

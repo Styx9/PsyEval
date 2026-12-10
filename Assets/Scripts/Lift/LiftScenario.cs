@@ -5,10 +5,13 @@ using UnityEngine.UI;
 
 namespace PsyEval.Lift
 {
-    // Scenariul "Liftul blocat". Deocamdata sunt facute fazele 0, 1 si 2:
+    // Scenariul "Liftul blocat":
     // faza 0: hol -> cheama liftul -> intra in cabina -> liftul urca -> prima intrebare (calm)
     // faza 1: liftul se opreste brusc intre etaje -> liniste -> intrebarea despre starea de acum
     // faza 2: lumina palpaie -> pana de curent, lumina de avarie -> dispecerul la interfon -> decizie -> intrebare
+    // faza 3: celalalt pasager intra in panica -> decizie (cum reactionati) -> pasagerul raspunde
+    // faza 4: tehnicianul reporneste liftul -> revine curentul -> liftul ajunge la etajul 5 -> usile se deschid
+    //         -> pasagerul iese -> ultimele intrebari -> rezultatele se salveaza -> mesaj de final
     //
     // In modelul elevator0.2.fbx holul si cabina sunt unul langa altul, asa ca la pornire
     // mutam piesele cabinei in spatele usii din hol.
@@ -66,6 +69,16 @@ namespace PsyEval.Lift
         [Range(0f, 1f)] public float effectsVolume = 0.6f;
         [Range(0f, 1f)] public float stopVolume = 1f;
 
+        [Header("Pasagerul (faza 3)")]
+        public GameObject passengerModel; // Assets/Characters/Pasager/Pasager.fbx (animatii Legacy)
+        public Vector3 passengerPoint = new Vector3(0.55f, 0.57f, -3.15f); // unde sta (podeaua cabinei), in dreapta pacientului
+        [Range(0f, 1f)] public float passengerVolume = 0.9f;
+        // Inregistrari cu un actor real. Daca sunt completate, au prioritate fata de vocea Piper.
+        // Ordinea e aceeasi ca in PassengerPanicLines si PassengerReactions.
+        public AudioClip[] passengerPanicRecordings;
+        public AudioClip[] passengerReactionRecordings;
+        public AudioClip passengerFinalRecording;
+
         // textul de la inceput (il foloseste si generatorul de voce)
         public const string IntroKey = "lift-intro";
         public const string IntroTitle = "Liftul";
@@ -86,6 +99,59 @@ namespace PsyEval.Lift
         };
         const int RiskyChoice = 3; // "Încerc să forțez ușile"
 
+        // faza 3: pasagerul in panica (voce Piper deocamdata, se inlocuieste cu un actor)
+        // fisierele audio se numesc LIFT-PASAGER-1.wav, LIFT-PASAGER-2.wav ... si LIFT-PASAGER-RASPUNS-1.wav ...
+        public const string PassengerKeyPrefix = "LIFT-PASAGER-";
+        public const string PassengerReactionKeyPrefix = "LIFT-PASAGER-RASPUNS-";
+        public static readonly string[] PassengerPanicLines =
+        {
+            "Douăzeci de minute?! Nu, nu, nu... nu pot sta aici douăzeci de minute!",
+            "E din ce în ce mai cald. Nu mai am aer... simțiți și dumneavoastră?",
+            "Trebuie să ieșim de aici. Vă rog, ajutați-mă să deschidem ușile!"
+        };
+
+        public const string PassengerChoiceKey = "LIFT-PASAGER-ALEGERE";
+        public const string PassengerChoiceQuestion = "Celălalt pasager intră în panică. Ce faceți?";
+        public static readonly string[] PassengerChoiceOptions =
+        {
+            "Îi vorbesc calm, îl liniștesc",
+            "Îl ajut să forțeze ușile",
+            "Îi spun să tacă",
+            "Nu spun nimic, aștept"
+        };
+        const int PassengerRiskyChoice = 2; // "Îl ajut să forțeze ușile"
+
+        // animatiile din Pasager.fbx, pe rand pentru fiecare replica de panica
+        static readonly string[] PassengerPanicAnimations = { "HandsOnHead", "Breathless", "Pleading" };
+
+        // ce raspunde pasagerul, pe rand pentru fiecare varianta de mai sus
+        public static readonly string[] PassengerReactions =
+        {
+            "Bine... bine. Respir. Mulțumesc că îmi vorbiți.",
+            "Nu se mișcă! Trageți mai tare! Haideți, vă rog!",
+            "Ușor de zis pentru dumneavoastră! Eu nu mai pot respira aici!",
+            "Nu spuneți nimic? Chiar nu vă pasă? Nu mai pot..."
+        };
+        static readonly string[] PassengerReactionAnimations = { "CalmingDown", "ForceDoors", "HandsOnHead", "Breathless" };
+
+        // faza 4: finalul. Textele se potrivesc cu orice alegere din faza 3
+        // (de ex. "departati-va de usi" explica de ce pasagerul care forta usile se intoarce la locul lui).
+        public const string TechnicianKey = "LIFT-TEHNICIAN";
+        public const string TechnicianText = "Aici tehnicianul de serviciu. Am găsit problema și repornim liftul. " +
+                                             "Vă rog să vă depărtați de uși și să rămâneți pe loc. Vă ducem la etajul cinci.";
+        public const string PassengerFinalKey = "LIFT-PASAGER-FINAL";
+        public const string PassengerFinalText = "Slavă Domnului... Îmi pare rău că m-am speriat așa.";
+        const string ArrivalFloor = "5";
+        public const string OutroKey = "lift-final";
+        public const string OutroTitle = "Vă mulțumim!";
+        public const string OutroBody = "Liftul a ajuns la etajul cinci, iar partea aceasta s-a încheiat.\nPuteți rămâne liniștit, ați terminat.";
+        const string OutroHint = "Apăsați trăgaciul pentru a încheia";
+
+        // in Unity modelul pasagerului priveste spre -Z, asa ca il intoarcem cu 180 de grade fata de directia dorita
+        static readonly Quaternion PassengerFacingFix = Quaternion.Euler(0f, 180f, 0f);
+        const float PassengerWalkSpeed = 0.56f; // m/s, potrivit cu pasii din animatia "Walk"
+        const float PassengerDoorDistance = 0.4f; // cat de departe de usi sta cand incearca sa le deschida
+
         OVRCameraRig rig;
         ScreenFader fader;
         Transform cabin;
@@ -98,6 +164,14 @@ namespace PsyEval.Lift
         Light cabinLight;
         AudioSource intercom;
         AudioSource buzz;
+        AudioSource passengerVoice;
+        Transform passenger;
+        Animation passengerAnimation;
+        string passengerClip;          // animatia pe care o face acum pasagerul
+        Vector3 passengerHome;         // locul lui din cabina
+        Color cabinLightColor;         // ca sa refacem lumina dupa pana de curent
+        float cabinLightIntensity;
+        Color ambientBeforeOutage;
 
         IEnumerator Start()
         {
@@ -118,6 +192,8 @@ namespace PsyEval.Lift
             yield return Phase0();
             yield return Phase1();
             yield return Phase2();
+            yield return Phase3();
+            yield return Phase4();
         }
 
         // ---------- faza 0: intrarea in lift ----------
@@ -190,6 +266,7 @@ namespace PsyEval.Lift
             floorText.text = "– –";
             StartCoroutine(VibrateControllers(0.6f));
             StartCoroutine(LightDip());
+            PassengerAnimate("Nervous"); // pasagerul se sperie si incepe sa se agite
             yield return JoltCabin();
 
             // cateva secunde de liniste, apoi intrebarea
@@ -225,6 +302,238 @@ namespace PsyEval.Lift
             Debug.Log("Liftul: faza 2 s-a terminat.");
         }
 
+        // ---------- faza 3: celalalt pasager intra in panica ----------
+
+        IEnumerator Phase3()
+        {
+            yield return new WaitForSeconds(2f);
+
+            // pasagerul vorbeste, cu pauze scurte intre replici (din ce in ce mai agitat)
+            for (int i = 0; i < PassengerPanicLines.Length; i++)
+            {
+                PassengerAnimate(PassengerPanicAnimations[i]);
+                yield return PassengerSays(passengerPanicRecordings, i, PassengerKeyPrefix + (i + 1));
+                yield return new WaitForSeconds(1.2f);
+            }
+
+            // cum reactioneaza pacientul la panica celuilalt
+            panel.PlacePanel(elevatorModel.forward);
+            yield return panel.AskChoice(PassengerChoiceKey, PassengerChoiceQuestion, PassengerChoiceOptions, PassengerRiskyChoice);
+
+            // pasagerul raspunde in functie de alegere
+            int choice = panel.Result.choices[panel.Result.choices.Count - 1].choice;
+            yield return new WaitForSeconds(0.5f);
+            if (choice == PassengerRiskyChoice)
+                yield return WalkPassengerToDoors(); // merge pana la usi, abia apoi incearca sa le deschida
+            PassengerAnimate(PassengerReactionAnimations[choice - 1]);
+            yield return PassengerSays(passengerReactionRecordings, choice - 1, PassengerReactionKeyPrefix + choice);
+            yield return new WaitForSeconds(1.5f);
+
+            Debug.Log("Liftul: faza 3 s-a terminat.");
+        }
+
+        // ---------- faza 4: liftul porneste din nou si scenariul se incheie ----------
+
+        IEnumerator Phase4()
+        {
+            yield return new WaitForSeconds(2f);
+
+            // tehnicianul vorbeste la interfon; pasagerul se opreste si asculta
+            PlaySound(beepClip, intercom.transform.position);
+            yield return new WaitForSeconds(0.3f);
+            PlaySound(beepClip, intercom.transform.position);
+            if (passengerClip != "CalmingDown")
+                PassengerAnimate("Nervous");
+            yield return new WaitForSeconds(0.8f);
+
+            intercom.clip = Resources.Load<AudioClip>("Narration/Lift/" + TechnicianKey);
+            intercom.pitch = 0.94f; // alta persoana decat dispecerul, vocea e putin mai grava
+            if (intercom.clip != null)
+            {
+                intercom.Play();
+                while (intercom.isPlaying) yield return null;
+            }
+            else
+            {
+                Debug.LogWarning("Lipseste vocea tehnicianului. Rulati PsyEval > Genereaza vocea.");
+                yield return new WaitForSeconds(3f);
+            }
+
+            // daca pasagerul era la usi, asculta si se intoarce la locul lui
+            // (comparam doar pe orizontala: la oprire cabina, si pasagerul odata cu ea, a coborat putin)
+            Vector3 awayFromHome = passenger != null ? passenger.position - passengerHome : Vector3.zero;
+            awayFromHome.y = 0f;
+            if (awayFromHome.magnitude > 0.05f)
+            {
+                yield return WalkPassenger(passengerHome);
+                yield return TurnPassenger(PatientPosition() - passenger.position, 0.5f);
+                PassengerAnimate("Nervous");
+            }
+            yield return new WaitForSeconds(1.5f);
+
+            // revine curentul, apoi liftul porneste spre etajul 5
+            yield return RestoreLights();
+            yield return new WaitForSeconds(1f);
+
+            hum.volume = humVolume;
+            hum.Play();
+            floorText.text = "▲ " + floorLabels[floorLabels.Length - 1];
+            StartCoroutine(LevelCabin(1.5f)); // cabina revine la nivel dupa ce cazuse putin la oprire
+            PassengerAnimate("CalmingDown");
+            yield return new WaitForSeconds(1.5f);
+            yield return PassengerSays(new[] { passengerFinalRecording }, 0, PassengerFinalKey);
+            yield return new WaitForSeconds(1.5f);
+            floorText.text = ArrivalFloor;
+            hum.Stop();
+
+            // a ajuns: clopotel, usile se deschid spre hol
+            yield return new WaitForSeconds(0.6f);
+            PlaySound(chimeClip, DoorCenter());
+            yield return new WaitForSeconds(0.6f);
+            yield return MoveDoors(true);
+
+            // pasagerul iese primul si se da la o parte, in hol
+            if (passenger != null)
+            {
+                yield return new WaitForSeconds(0.5f);
+                yield return WalkPassenger(DoorCenter() + elevatorModel.forward * 0.35f);
+                yield return WalkPassenger(DoorCenter() + elevatorModel.forward * 1.1f + elevatorModel.right * 0.6f);
+                yield return TurnPassenger(PatientPosition() - passenger.position, 0.5f);
+                PassengerAnimate("Idle");
+            }
+            yield return new WaitForSeconds(1f);
+
+            // ultimele intrebari, acum ca s-a terminat
+            panel.PlacePanel(elevatorModel.forward);
+            yield return panel.AskQuestionById("LIFT-STARE-2");
+            yield return panel.AskQuestionById("LIFT-SPATIU-2");
+
+            panel.FinishExternalSession(); // salveaza rezultatele (JSON)
+            yield return panel.ShowNotice(OutroKey, OutroTitle, OutroBody, OutroHint);
+            yield return fader.FadeTo(1f, 2f);
+
+            Debug.Log("Liftul: scenariul s-a incheiat.");
+        }
+
+        // revine curentul: lumina clipeste de doua ori (rar), apoi totul se aprinde normal
+        IEnumerator RestoreLights()
+        {
+            cabinLight.color = cabinLightColor;
+            for (int i = 0; i < 2; i++)
+            {
+                cabinLight.intensity = cabinLightIntensity * 0.5f;
+                yield return new WaitForSeconds(0.25f);
+                cabinLight.intensity = 0f;
+                yield return new WaitForSeconds(0.35f);
+            }
+            cabinLight.intensity = cabinLightIntensity;
+            foreach (Light l in buildingLights)
+                l.enabled = true;
+            RenderSettings.ambientLight = ambientBeforeOutage;
+        }
+
+        // cabina urca lin inapoi la nivelul normal (dupa ce a cazut cativa centimetri la oprire)
+        IEnumerator LevelCabin(float seconds)
+        {
+            Vector3 start = cabin.localPosition;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                cabin.localPosition = Vector3.Lerp(start, cabinOffset, Mathf.SmoothStep(0f, 1f, t / seconds));
+                yield return null;
+            }
+            cabin.localPosition = cabinOffset;
+        }
+
+        Vector3 PatientPosition()
+        {
+            return elevatorModel.TransformPoint(cabinStandPoint);
+        }
+
+        // reda o replica a pasagerului si asteapta sa se termine.
+        // Foloseste inregistrarea actorului daca exista, altfel vocea generata cu Piper.
+        IEnumerator PassengerSays(AudioClip[] recordings, int index, string key)
+        {
+            AudioClip clip;
+            bool isRecording = recordings != null && index < recordings.Length && recordings[index] != null;
+            if (isRecording)
+                clip = recordings[index];
+            else
+                clip = Resources.Load<AudioClip>("Narration/Lift/" + key);
+
+            if (clip == null)
+            {
+                Debug.LogWarning("Lipseste vocea pasagerului pentru " + key + ". Rulati PsyEval > Genereaza vocea.");
+                yield return new WaitForSeconds(2f); // fara voce, doar o pauza, ca scenariul sa mearga mai departe
+                yield break;
+            }
+
+            // vocea Piper e aceeasi ca a naratorului, asa ca o facem putin mai inalta; actorul ramane neschimbat
+            passengerVoice.pitch = isRecording ? 1f : 1.06f;
+            passengerVoice.clip = clip;
+            passengerVoice.Play();
+            while (passengerVoice.isPlaying) yield return null;
+        }
+
+        // trece lin la o alta animatie a pasagerului (toate animatiile sunt in bucla)
+        void PassengerAnimate(string clipName)
+        {
+            if (passengerAnimation == null) return;
+            if (passengerAnimation[clipName] == null)
+            {
+                Debug.LogWarning("Pasagerul nu are animatia " + clipName);
+                return;
+            }
+            passengerAnimation.CrossFade(clipName, 0.5f);
+            passengerClip = clipName;
+        }
+
+        // pasagerul se intoarce si merge pana in fata usilor (putin spre partea lui), apoi se opreste cu fata la usi
+        IEnumerator WalkPassengerToDoors()
+        {
+            if (passenger == null) yield break;
+            yield return WalkPassenger(DoorCenter() - elevatorModel.forward * PassengerDoorDistance + elevatorModel.right * 0.2f);
+            yield return TurnPassenger(elevatorModel.forward, 0.4f);
+        }
+
+        // pasagerul se intoarce spre un punct si merge pana acolo (ramane la aceeasi inaltime)
+        IEnumerator WalkPassenger(Vector3 target)
+        {
+            if (passenger == null) yield break;
+            target.y = passenger.position.y;
+
+            PassengerAnimate("Walk");
+            yield return TurnPassenger(target - passenger.position, 0.4f);
+
+            while (Vector3.Distance(passenger.position, target) > 0.02f)
+            {
+                passenger.position = Vector3.MoveTowards(passenger.position, target, PassengerWalkSpeed * Time.deltaTime);
+                yield return null;
+            }
+        }
+
+        // roteste pasagerul pe loc, lin, ca sa priveasca intr-o directie
+        IEnumerator TurnPassenger(Vector3 direction, float seconds)
+        {
+            if (passenger == null) yield break;
+            direction.y = 0f;
+            Quaternion start = passenger.rotation;
+            Quaternion end = Quaternion.LookRotation(direction) * PassengerFacingFix;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                passenger.rotation = Quaternion.Slerp(start, end, Mathf.SmoothStep(0f, 1f, t / seconds));
+                yield return null;
+            }
+            passenger.rotation = end;
+        }
+
+        // cauta un os dupa nume in ierarhia modelului (de ex. "Head")
+        static Transform FindChild(Transform root, string childName)
+        {
+            foreach (Transform t in root.GetComponentsInChildren<Transform>())
+                if (t.name == childName) return t;
+            return null;
+        }
+
         // lumina palpaie, se ia curentul, apoi porneste lumina rosie de avarie
         // palpaitul e lent (sub 3 ori pe secunda), ca sa fie sigur pentru persoanele fotosensibile
         IEnumerator EmergencyLights()
@@ -246,6 +555,7 @@ namespace PsyEval.Lift
             // pana de curent: o scanteie mai mare, apoi se sting toate luminile, inclusiv cele din cladire
             AudioSource.PlayClipAtPoint(sparkClip, lamp, 1f);
             buzz.Stop();
+            ambientBeforeOutage = RenderSettings.ambientLight;
             cabinLight.intensity = 0f;
             foreach (Light l in buildingLights)
                 l.enabled = false;
@@ -381,6 +691,8 @@ namespace PsyEval.Lift
             cabinLight.range = 4f;
             cabinLight.intensity = 1.2f;
             cabinLight.color = new Color(1f, 0.96f, 0.88f);
+            cabinLightColor = cabinLight.color;
+            cabinLightIntensity = cabinLight.intensity;
 
             doorLeft = elevatorModel.Find(leftDoor);
             doorRight = elevatorModel.Find(rightDoor);
@@ -457,6 +769,44 @@ namespace PsyEval.Lift
             speaker.AddComponent<AudioHighPassFilter>().cutoffFrequency = 500f;
             speaker.AddComponent<AudioLowPassFilter>().cutoffFrequency = 3000f;
             speaker.AddComponent<AudioDistortionFilter>().distortionLevel = 0.35f;
+
+            // pasagerul: sta in cabina, in dreapta pacientului, cu fata spre el
+            Vector3 floorPoint = elevatorModel.TransformPoint(passengerPoint);
+            Vector3 towardPatient = elevatorModel.TransformPoint(cabinStandPoint) - floorPoint;
+            towardPatient.y = 0f;
+            Transform voicePoint;
+            if (passengerModel != null)
+            {
+                Quaternion facePatient = Quaternion.LookRotation(towardPatient) * PassengerFacingFix;
+                passenger = Instantiate(passengerModel, floorPoint, facePatient).transform;
+                passenger.name = "Pasager";
+                passenger.SetParent(cabin, true); // tremura impreuna cu cabina la oprire
+                passengerHome = passenger.position;
+                passengerAnimation = passenger.GetComponentInChildren<Animation>();
+                if (passengerAnimation != null)
+                {
+                    foreach (AnimationState state in passengerAnimation)
+                        state.wrapMode = WrapMode.Loop;
+                    passengerAnimation.Play("Idle");
+                    passengerClip = "Idle";
+                }
+                voicePoint = FindChild(passenger, "Head");
+                if (voicePoint == null) voicePoint = passenger;
+            }
+            else
+            {
+                // fara model: doar vocea, la inaltimea capului
+                voicePoint = new GameObject("Pasager (voce)").transform;
+                voicePoint.position = floorPoint + Vector3.up * 1.6f;
+                voicePoint.SetParent(cabin, true);
+            }
+
+            // vocea pasagerului: sunet 3D, vine din capul lui
+            passengerVoice = voicePoint.gameObject.AddComponent<AudioSource>();
+            passengerVoice.playOnAwake = false;
+            passengerVoice.spatialBlend = 1f;
+            passengerVoice.minDistance = 1f;
+            passengerVoice.volume = passengerVolume;
         }
     }
 }

@@ -1046,7 +1046,9 @@ PrefabInstance:
       value: Trafic
       objectReference: {fileID: 0}
     m_RemovedComponents: []
-    m_RemovedGameObjects: []
+    m_RemovedGameObjects:
+    - {fileID: -45107839175074204, guid: a2f7641c8226d704dbdaa9594d559c48, type: 3}
+    - {fileID: 7972334233282267058, guid: a2f7641c8226d704dbdaa9594d559c48, type: 3}
     m_AddedGameObjects:
     - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: a2f7641c8226d704dbdaa9594d559c48, type: 3}
       insertIndex: 9
@@ -1075,6 +1077,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: a2f7641c8226d704dbdaa9594d559c48, type: 3}
       insertIndex: 20
       addedObject: {fileID: 148787631}
+    - targetCorrespondingSourceObject: {fileID: -8679921383154817045, guid: a2f7641c8226d704dbdaa9594d559c48, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 2100891601}
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: a2f7641c8226d704dbdaa9594d559c48, type: 3}
 --- !u!4 &531294024 stripped
@@ -2659,6 +2664,28 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2100891545}
   m_Mesh: {fileID: 6775443517311917853, guid: a2f7641c8226d704dbdaa9594d559c48, type: 3}
+--- !u!1001 &2100891600
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 531294024}
+    m_Modifications:
+    - target: {fileID: 919132149155446097, guid: 64cb6f6216af4949ad4ee89ead5b0065, type: 3}
+      propertyPath: m_Name
+      value: Interior_Masina_Jucator
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 64cb6f6216af4949ad4ee89ead5b0065, type: 3}
+--- !u!4 &2100891601 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 64cb6f6216af4949ad4ee89ead5b0065, type: 3}
+  m_PrefabInstance: {fileID: 2100891600}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
