@@ -1,5 +1,6 @@
 using System.Collections;
 using PsyEval.Calibration;
+using PsyEval.Characters;
 using PsyEval.Lift;
 using PsyEval.Menu;
 using UnityEngine;
@@ -12,7 +13,7 @@ namespace PsyEval.Office
     //         din raport sunt de la ea -> liniste, telefoane in departare -> prima intrebare (calm)
     // faza 1: seful (care citea raportul la biroul lui) loveste biroul si se ridica -> Ioana ii sopteste pacientului
     //         -> seful vine furios pana in fata biroului pacientului -> intrebarea despre starea de acum
-    // faza 2: seful tipa (flutura dosarul, il tranteste pe birou, arata cu degetul) -> pacientul alege cum reactioneaza
+    // faza 2: seful tipa (ii arata dosarul, il tranteste pe birou, gesticuleaza) -> pacientul alege cum reactioneaza
     //         -> seful raspunde dupa alegere si se intoarce la biroul lui -> intrebarile despre furie si decizie
     //
     // Pacientul sta pe scaun la biroul lui (Desk_39 din OfficeBuilding.fbx), colega la biroul de alaturi.
@@ -52,9 +53,9 @@ namespace PsyEval.Office
         public string[] bossOfficeParts = { "Desk_Boss", "Chair_Boss", "Computer_Boss", "Lamp_Boss", "Chair_Visitor" };
         public float bossDeskDistance = 4.5f;    // la cat de departe de pacient mutam biroul sefului (in model e la ~8.5 m)
         public float bossDeskSideOffset = 3.5f;  // si intr-o parte: monitorul pacientului acopera ~20 de grade in stanga si dreapta, seful trebuie sa fie mai departe de atat
-        public float bossStandDistance = 1.2f;   // cat de aproape vine seful (lipit de marginea biroului pacientului, ca sa poata tranti dosarul pe el)
-        public float bossSideOffset = 0.6f;      // intr-o parte, ca monitorul pacientului sa nu ascunda nici seful, nici dosarul trantit
-        public float bossWalkSpeed = 0.85f;      // m/s, mers apasat
+        public float bossStandDistance = 1.25f;   // cat de aproape vine seful (lipit de marginea biroului pacientului, ca sa poata tranti dosarul pe el)
+        public float bossSideOffset = 0.85f;     // intr-o parte, ca monitorul pacientului sa nu ascunda nici seful, nici dosarul trantit
+        public float bossWalkSpeed = 1.15f;      // m/s, mers apasat
         [Range(0f, 1f)] public float bossVolume = 1f;
         // Inregistrari reale (tipetele cu vocea Piper suna fals, aici o inregistrare conteaza cel mai mult).
         // bossLineRecordings = cele 3 replici de la inceput, bossReactionRecordings = raspunsul la fiecare alegere
@@ -108,7 +109,7 @@ namespace PsyEval.Office
             "Asta înseamnă pentru dumneavoastră o muncă bine făcută? Ce aveți de spus?"
         };
         // animatiile din Sef.fbx, pe rand pentru fiecare replica de mai sus
-        static readonly string[] BossLineAnimations = { "ShakeFolder", "Yell", "Yell" };
+        static readonly string[] BossLineAnimations = { "ShowFolder", "Yell1", "Yell2" };
 
         public const string BossChoiceKey = "BIROU-ALEGERE";
         public const string BossChoiceQuestion = "Șeful vă acuză de greșelile din raport. Ce faceți?";
@@ -130,19 +131,29 @@ namespace PsyEval.Office
             "Poftim?! Așa vorbiți cu mine? Vă controlați tonul! Discutăm despre asta mai târziu, în biroul meu.",
             "Nu mă interesează cine a scris cifrele! Raportul a plecat cu numele dumneavoastră pe el. Rezolvați!"
         };
-        static readonly string[] BossReactionAnimations = { "AngryStand", "Yell", "Yell", "Yell" };
+        static readonly string[] BossReactionAnimations = { "Yell3", "Yell4", "Yell5", "Yell6" };
+
+        // gesturile care se fac o singura data (celelalte animatii sunt in bucla)
+        static readonly string[] BossOneShotAnimations =
+        {
+            "StandUp", "SitDown", "ShowFolder", "SlamFolder", "Yell1", "Yell2", "Yell3", "Yell4", "Yell5", "Yell6"
+        };
 
         // in Unity modelele din Blender privesc spre -Z, asa ca le intoarcem cu 180 de grade
         static readonly Quaternion FacingFix = Quaternion.Euler(0f, 180f, 0f);
-        const float ColleagueMaxTurn = 65f; // cat se poate roti colega pe scaun spre pacient
+        const float ColleagueMaxTurn = 85f; // cat se poate roti colega pe scaun spre pacient
+        const float ColleagueRollBack = 0.18f; // cat se trage cu scaunul in spate cand se roteste, sa nu atinga biroul cu cotul
         const float KeyboardFromScreen = 0.385f; // in modelul calculatorului, tastatura e centrata sub ecran, cu 38.5 cm mai in fata
-        const float HandReach = 0.39f;           // in animatia "SitTyping" mainile sunt la 39 cm in fata scaunului
+        const float HandReach = 0.42f;           // in animatia "SitTyping" mainile sunt la 42 cm in fata scaunului
         const float ScreenGap = 0.015f;          // cat de departe de ecran punem textul (sa nu intre in monitor)
         const float BossSeatPull = 0.15f;        // cat tragem scaunul sefului spre biroul lui
-        const float WalkClipSpeed = 0.56f;       // cu cat avanseaza animatia "Walk" pe secunda, la viteza normala
-        const float WalkStepSeconds = 0.53f;     // cat dureaza un pas in "Walk", la viteza normala
-        const float SlamHitSeconds = 0.54f;      // in "SlamFolder" dosarul atinge biroul dupa 13 cadre (la 24 pe secunda)
-        const float SlamFolderReach = 0.4f;      // dosarul ajunge pe birou la ~40 cm in fata sefului, la 0.77 m inaltime
+        const float WalkClipSpeed = 1.73f;       // cu cat avanseaza animatia "Walk" pe secunda, la viteza normala
+        const float WalkStepSeconds = 0.52f;     // cat dureaza un pas in "Walk", la viteza normala
+        const float BossClearance = 0.45f;       // cat loc lasa seful intre mijlocul lui si marginea biroului cand il ocoleste
+        const float BossTurnSpeed = 240f;        // grade pe secunda, cand ia colturile din mers
+        const float BossChairRoll = 0.75f;       // cat aluneca scaunul lui in spate cand se ridica
+        const float SlamHitSeconds = 0.57f;      // in "SlamFolder" dosarul e lipit de birou dupa 17 cadre (la 30 pe secunda)
+        const float GestureFade = 0.5f;          // cat dureaza trecerea de la un gest inapoi la pozitia de asteptare
 
         OVRCameraRig rig;
         ScreenFader fader;
@@ -160,6 +171,8 @@ namespace PsyEval.Office
         float colleagueTurn; // cu cate grade e rotita acum colega pe scaun
         Transform boss;
         Animation bossAnimation;
+        string bossClip;       // animatia pe care o face acum seful
+        Transform bossFolder;  // dosarul din mana lui (obiect separat in Sef.fbx)
         AudioSource bossSteps;
         AudioSource bossVoice;
         Vector3 bossSeatPoint, bossForward;
@@ -247,18 +260,18 @@ namespace PsyEval.Office
             PlaySound(deskBangClip, bossSeatPoint + Vector3.up * 0.8f);
             BossAnimate("StandUp", 0.15f);
             yield return new WaitForSeconds(0.6f);
+            StartCoroutine(RollBossChair(-BossChairRoll, 0.8f)); // impinge scaunul in spate cand se ridica
 
             // Ioana se opreste din scris si se uita la sef
             colleagueTyping.Stop();
             ColleagueAnimate("SitIdle");
-            yield return new WaitForSeconds(1.2f);
+            yield return new WaitForSeconds(0.4f);
 
-            // seful porneste spre pacient; intre timp Ioana ii sopteste ceva
-            Coroutine walk = StartCoroutine(BossWalksToPatient());
-            yield return new WaitForSeconds(1.5f);
-            yield return ColleagueTalks(1, false, 0.55f);
-
-            yield return walk;
+            // Ioana ii sopteste ceva pacientului, iar seful porneste spre el dupa ce s-a ridicat de tot
+            Coroutine whisper = StartCoroutine(ColleagueTalks(1, false, 0.55f));
+            yield return new WaitForSeconds(0.9f);
+            yield return BossWalksToPatient();
+            yield return whisper;
             yield return new WaitForSeconds(2.5f); // seful sta si se uita fix la pacient, nu spune nimic
 
             panel.PlacePanel(patientForward);
@@ -274,23 +287,23 @@ namespace PsyEval.Office
             if (boss == null) yield break; // fara modelul sefului nu are cine sa tipe
             yield return new WaitForSeconds(1f);
 
-            // "Ce e asta?!": flutura dosarul spre pacient
-            BossAnimate(BossLineAnimations[0], 0.3f);
+            // "Ce e asta?!": ii arata dosarul pacientului si bate cu degetul in el
+            BossGesture(BossLineAnimations[0]);
             yield return BossSays(bossLineRecordings, 0, BossKeyPrefix + 1);
 
             // tranteste dosarul pe biroul pacientului
             yield return SlamFolder();
 
-            // tipa si arata cu degetul spre pacient
+            // tipa, la fiecare replica cu alte gesturi
             for (int i = 1; i < BossLines.Length; i++)
             {
-                BossAnimate(BossLineAnimations[i], 0.4f);
+                BossGesture(BossLineAnimations[i]);
                 yield return BossSays(bossLineRecordings, i, BossKeyPrefix + (i + 1));
                 yield return new WaitForSeconds(0.6f);
             }
 
-            // seful asteapta un raspuns, respirand greu
-            BossAnimate("AngryStand", 0.5f);
+            // seful asteapta un raspuns, cu bratele incrucisate
+            BossAnimate("ArmsCrossed", 0.5f);
             yield return new WaitForSeconds(0.8f);
 
             panel.PlacePanel(patientForward);
@@ -308,7 +321,7 @@ namespace PsyEval.Office
                 yield return TurnBoss(towardPatient, 0.4f);
             }
 
-            BossAnimate(BossReactionAnimations[bossChoice - 1], 0.4f);
+            BossGesture(BossReactionAnimations[bossChoice - 1]);
             yield return BossSays(bossReactionRecordings, bossChoice - 1, BossReactionKeyPrefix + bossChoice);
             yield return new WaitForSeconds(0.8f);
 
@@ -324,18 +337,28 @@ namespace PsyEval.Office
             Debug.Log("Biroul: faza 2 s-a terminat (alegerea " + bossChoice + ").");
         }
 
-        // seful tranteste dosarul pe biroul pacientului; sunetul vine exact cand dosarul atinge biroul
+        // seful tranteste dosarul pe biroul pacientului si il lasa acolo; sunetul vine exact cand dosarul atinge biroul
         IEnumerator SlamFolder()
         {
             BossAnimate("SlamFolder", 0.2f);
             yield return new WaitForSeconds(SlamHitSeconds);
 
-            Vector3 towardPatient = PatientEyes() - boss.position;
-            towardPatient.y = 0f;
-            Vector3 folderOnDesk = boss.position + towardPatient.normalized * SlamFolderReach + Vector3.up * 0.77f;
-            PlaySound(folderSlamClip, folderOnDesk);
+            if (bossFolder != null)
+            {
+                // pe birou ramane o copie, iar dosarul din mana dispare (pe acela animatia l-ar misca in continuare)
+                Transform folder = Instantiate(bossFolder, bossFolder.position, bossFolder.rotation);
+                folder.localScale = bossFolder.lossyScale;
+                folder.name = "Dosar pe birou";
+                bossFolder.gameObject.SetActive(false);
 
-            // restul animatiei: tine dosarul apasat pe birou, apoi se ridica
+                // il asezam exact pe tablia biroului
+                float deskTop = FindPart(patientDesk).GetComponent<Renderer>().bounds.max.y;
+                float folderBottom = folder.GetComponent<Renderer>().bounds.min.y;
+                folder.position += Vector3.up * (deskTop - folderBottom);
+                PlaySound(folderSlamClip, folder.position);
+            }
+
+            // restul animatiei: se sprijina pe birou, apoi se ridica
             yield return new WaitForSeconds(bossAnimation["SlamFolder"].length - SlamHitSeconds);
         }
 
@@ -351,17 +374,19 @@ namespace PsyEval.Office
             if (Vector3.Dot(colleagueSeatPoint - patientSeatPoint, side) > 0f) side = -side;
             bossStandPoint = patientSeatPoint + patientForward * bossStandDistance + side * bossSideOffset;
 
-            // ocoleste biroul lui pe partea dinspre pacient, apoi merge drept spre pacient
+            // ocoleste biroul lui pe partea dinspre pacient: intai pe langa capatul biroului, apoi drept spre pacient.
+            // Masuram unde se termina biroul, ca sa treaca pe langa el cu tot cu umeri si brate
             Vector3 bossSide = Vector3.Cross(Vector3.up, bossForward);
             if (Vector3.Dot(bossStandPoint - bossSeatPoint, bossSide) < 0f) bossSide = -bossSide;
-            bossBesideDesk = bossSeatPoint + bossSide * 0.9f;
-            bossPastDesk = bossBesideDesk + bossForward * 1.6f;
+            Transform desk = FindPart(bossDesk);
+            float aside = EdgeDistance(desk, bossSeatPoint, bossSide) + BossClearance;
+            float ahead = EdgeDistance(desk, bossSeatPoint, bossForward) + BossClearance;
+            bossBesideDesk = bossSeatPoint + bossSide * aside - bossForward * 0.2f; // putin in spate, sa nu atinga blatul
+            bossPastDesk = bossSeatPoint + bossSide * aside + bossForward * ahead;
 
             BossAnimate("Walk", 0.4f);
             bossAnimation["Walk"].speed = bossWalkSpeed / WalkClipSpeed;
-            yield return WalkBoss(bossBesideDesk);
-            yield return WalkBoss(bossPastDesk);
-            yield return WalkBoss(bossStandPoint);
+            yield return WalkBoss(bossBesideDesk, bossPastDesk, bossStandPoint);
 
             BossAnimate("AngryStand", 0.5f);
             yield return TurnBoss(PatientEyes() - boss.position, 0.5f);
@@ -374,42 +399,71 @@ namespace PsyEval.Office
 
             BossAnimate("Walk", 0.4f);
             bossAnimation["Walk"].speed = bossWalkSpeed / WalkClipSpeed;
-            yield return WalkBoss(bossPastDesk);
-            yield return WalkBoss(bossBesideDesk);
-            yield return WalkBoss(bossSeatPoint);
+            yield return WalkBoss(bossPastDesk, bossBesideDesk, bossSeatPoint);
 
-            // cu fata spre biroul lui, apoi "StandUp" pe dos = se aseaza
+            // cu fata spre biroul lui, apoi se aseaza si ramane cu mainile pe birou
             BossAnimate("AngryStand", 0.3f);
             yield return TurnBoss(bossForward, 0.6f);
-            AnimationState sitDown = bossAnimation["StandUp"];
-            bossAnimation.CrossFade("StandUp", 0.3f);
-            sitDown.time = sitDown.length;
-            sitDown.speed = -1f;
-            yield return new WaitForSeconds(sitDown.length);
-            sitDown.speed = 1f;
-            BossAnimate("SitReading", 0.4f);
+            BossAnimate("SitDown", 0.3f);
+            StartCoroutine(RollBossChair(BossChairRoll, 0.8f)); // trage scaunul sub el
+            yield return new WaitForSeconds(bossAnimation["SitDown"].length);
+            BossAnimate("SitIdle", 0.4f);
         }
 
-        // seful se intoarce spre un punct si merge pana acolo, cu pasi care se aud
-        IEnumerator WalkBoss(Vector3 target)
+        // seful merge prin punctele date, pe rand, cu pasi care se aud; la colturi se intoarce din mers
+        IEnumerator WalkBoss(params Vector3[] points)
         {
-            target.y = boss.position.y;
-            yield return TurnBoss(target - boss.position, 0.3f);
+            yield return TurnBoss(points[0] - boss.position, 0.3f);
 
             float stepEvery = WalkStepSeconds * WalkClipSpeed / bossWalkSpeed;
             float nextStep = 0f;
-            while (Vector3.Distance(boss.position, target) > 0.02f)
+            foreach (Vector3 point in points)
             {
-                boss.position = Vector3.MoveTowards(boss.position, target, bossWalkSpeed * Time.deltaTime);
-                nextStep -= Time.deltaTime;
-                if (nextStep <= 0f)
+                Vector3 target = point;
+                target.y = boss.position.y;
+                while (Vector3.Distance(boss.position, target) > 0.02f)
                 {
-                    bossSteps.pitch = Random.Range(0.9f, 1.1f);
-                    bossSteps.PlayOneShot(footstepClip);
-                    nextStep = stepEvery;
+                    Quaternion facing = Quaternion.LookRotation(target - boss.position) * FacingFix;
+                    boss.rotation = Quaternion.RotateTowards(boss.rotation, facing, BossTurnSpeed * Time.deltaTime);
+                    boss.position = Vector3.MoveTowards(boss.position, target, bossWalkSpeed * Time.deltaTime);
+
+                    nextStep -= Time.deltaTime;
+                    if (nextStep <= 0f)
+                    {
+                        bossSteps.pitch = Random.Range(0.9f, 1.1f);
+                        bossSteps.PlayOneShot(footstepClip);
+                        nextStep = stepEvery;
+                    }
+                    yield return null;
                 }
+            }
+        }
+
+        // cat e de la un punct pana la marginea unui obiect, pe directia data
+        static float EdgeDistance(Transform part, Vector3 from, Vector3 direction)
+        {
+            float farthest = 0f;
+            foreach (Renderer r in part.GetComponentsInChildren<Renderer>())
+            {
+                Vector3 size = r.bounds.extents;
+                float halfSize = Mathf.Abs(direction.x) * size.x + Mathf.Abs(direction.z) * size.z;
+                farthest = Mathf.Max(farthest, Vector3.Dot(r.bounds.center - from, direction) + halfSize);
+            }
+            return farthest;
+        }
+
+        // scaunul sefului aluneca spre birou (distanta pozitiva) sau inapoi (negativa)
+        IEnumerator RollBossChair(float distance, float seconds)
+        {
+            Transform chair = FindPart(bossChair);
+            Vector3 start = chair.position;
+            Vector3 end = start + bossForward * distance;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                chair.position = Vector3.Lerp(start, end, Mathf.SmoothStep(0f, 1f, t / seconds));
                 yield return null;
             }
+            chair.position = end;
         }
 
         IEnumerator TurnBoss(Vector3 direction, float seconds)
@@ -435,6 +489,22 @@ namespace PsyEval.Office
                 return;
             }
             bossAnimation.CrossFade(clipName, fadeSeconds);
+            bossClip = clipName;
+        }
+
+        // un gest facut o singura data; cand se termina, seful revine la pozitia de asteptare
+        void BossGesture(string clipName)
+        {
+            BossAnimate(clipName, 0.4f);
+            StartCoroutine(RestAfterGesture(clipName));
+        }
+
+        IEnumerator RestAfterGesture(string clipName)
+        {
+            if (bossAnimation == null || bossAnimation[clipName] == null) yield break;
+            yield return new WaitForSeconds(bossAnimation[clipName].length - GestureFade);
+            if (bossClip == clipName) // intre timp poate a inceput alt gest
+                BossAnimate("AngryStand", GestureFade);
         }
 
         // reda o replica a sefului si asteapta sa se termine.
@@ -538,11 +608,23 @@ namespace PsyEval.Office
 
         void SetColleagueTurn(float angle)
         {
+            // intai o intoarcem in jurul mijlocului scaunului, apoi o tragem in spate, cu atat mai mult cu cat e mai rotita
             float delta = angle - colleagueTurn;
-            Vector3 pivot = colleagueSeatPoint;
+            Vector3 pivot = colleagueSeatPoint - colleagueForward * RollBack(colleagueTurn);
+            Vector3 roll = colleagueForward * (RollBack(colleagueTurn) - RollBack(angle));
             colleagueSeat.RotateAround(pivot, Vector3.up, delta);
-            if (colleague != null) colleague.RotateAround(pivot, Vector3.up, delta);
+            colleagueSeat.position += roll;
+            if (colleague != null)
+            {
+                colleague.RotateAround(pivot, Vector3.up, delta);
+                colleague.position += roll;
+            }
             colleagueTurn = angle;
+        }
+
+        static float RollBack(float angle)
+        {
+            return ColleagueRollBack * Mathf.Abs(angle) / ColleagueMaxTurn;
         }
 
         // cu cate grade trebuie sa se roteasca colega ca sa fie cu fata la pacient (cel mult ColleagueMaxTurn)
@@ -843,6 +925,7 @@ namespace PsyEval.Office
             colleagueVoice.spatialBlend = 1f;
             colleagueVoice.minDistance = 1f;
             colleagueVoice.volume = colleagueVolume;
+            if (colleague != null) TalkingMouth.Add(colleague, colleagueVoice);
         }
 
         // seful sta la biroul lui si citeste raportul (de la inceputul scenei, se vede in departare)
@@ -883,10 +966,12 @@ namespace PsyEval.Office
             {
                 foreach (AnimationState state in bossAnimation)
                     state.wrapMode = WrapMode.Loop;
-                bossAnimation["StandUp"].wrapMode = WrapMode.ClampForever; // se ridica o singura data si ramane in picioare
-                bossAnimation["SlamFolder"].wrapMode = WrapMode.ClampForever; // tranteste dosarul o singura data
+                foreach (string clipName in BossOneShotAnimations)
+                    bossAnimation[clipName].wrapMode = WrapMode.ClampForever; // la sfarsit ramane in ultima pozitie
                 bossAnimation.Play("SitReading");
             }
+
+            bossFolder = FindChild(boss, "Dosar");
 
             // pasii lui: sunet 3D care merge odata cu el
             bossSteps = boss.gameObject.AddComponent<AudioSource>();
@@ -902,6 +987,7 @@ namespace PsyEval.Office
             bossVoice.spatialBlend = 1f;
             bossVoice.minDistance = 1.5f;
             bossVoice.volume = bossVolume;
+            TalkingMouth.Add(boss, bossVoice);
         }
     }
 }

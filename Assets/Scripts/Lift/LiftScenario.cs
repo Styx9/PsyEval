@@ -1,5 +1,6 @@
 using System.Collections;
 using PsyEval.Calibration;
+using PsyEval.Characters;
 using PsyEval.Menu;
 using UnityEngine;
 using UnityEngine.UI;
@@ -150,8 +151,9 @@ namespace PsyEval.Lift
 
         // in Unity modelul pasagerului priveste spre -Z, asa ca il intoarcem cu 180 de grade fata de directia dorita
         static readonly Quaternion PassengerFacingFix = Quaternion.Euler(0f, 180f, 0f);
-        const float PassengerWalkSpeed = 0.56f; // m/s, potrivit cu pasii din animatia "Walk"
-        const float PassengerDoorDistance = 0.4f; // cat de departe de usi sta cand incearca sa le deschida
+        const float PassengerWalkSpeed = 1.1f;      // m/s
+        const float PassengerWalkClipSpeed = 1.71f; // cu cat avanseaza animatia "Walk" pe secunda, la viteza normala
+        const float PassengerDoorDistance = 0.58f; // cat de departe de usi sta cand incearca sa le deschida
 
         OVRCameraRig rig;
         ScreenFader fader;
@@ -788,6 +790,7 @@ namespace PsyEval.Lift
                 {
                     foreach (AnimationState state in passengerAnimation)
                         state.wrapMode = WrapMode.Loop;
+                    passengerAnimation["Walk"].speed = PassengerWalkSpeed / PassengerWalkClipSpeed; // talpile sa nu alunece
                     passengerAnimation.Play("Idle");
                     passengerClip = "Idle";
                 }
@@ -808,6 +811,7 @@ namespace PsyEval.Lift
             passengerVoice.spatialBlend = 1f;
             passengerVoice.minDistance = 1f;
             passengerVoice.volume = passengerVolume;
+            if (passenger != null) TalkingMouth.Add(passenger, passengerVoice);
         }
     }
 }
