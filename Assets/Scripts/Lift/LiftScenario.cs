@@ -1,5 +1,6 @@
 using System.Collections;
 using PsyEval.Calibration;
+using PsyEval.Menu;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -397,7 +398,7 @@ namespace PsyEval.Lift
             {
                 yield return new WaitForSeconds(0.5f);
                 yield return WalkPassenger(DoorCenter() + elevatorModel.forward * 0.35f);
-                yield return WalkPassenger(DoorCenter() + elevatorModel.forward * 1.1f + elevatorModel.right * 0.6f);
+                yield return WalkPassenger(DoorCenter() + elevatorModel.forward * 1.1f - elevatorModel.right * 0.5f);
                 yield return TurnPassenger(PatientPosition() - passenger.position, 0.5f);
                 PassengerAnimate("Idle");
             }
@@ -413,6 +414,7 @@ namespace PsyEval.Lift
             yield return fader.FadeTo(1f, 2f);
 
             Debug.Log("Liftul: scenariul s-a incheiat.");
+            ReturnToMenu.Load();
         }
 
         // revine curentul: lumina clipeste de doua ori (rar), apoi totul se aprinde normal
@@ -649,9 +651,8 @@ namespace PsyEval.Lift
             float headTurn = head.localEulerAngles.y;
             rig.transform.rotation = Quaternion.LookRotation(elevatorModel.TransformDirection(direction)) * Quaternion.Euler(0f, -headTurn, 0f);
 
-            // la fel si cu pozitia: capul poate fi putin in lateral fata de centrul rig-ului
+            // la fel si cu pozitia: scadem unde e capul fata de rig, ca ochii sa ajunga exact la eyeHeight
             Vector3 headOffset = head.position - rig.transform.position;
-            headOffset.y = 0f;
             Vector3 target = elevatorModel.TransformPoint(point) + Vector3.up * eyeHeight;
             rig.transform.position = target - headOffset;
         }

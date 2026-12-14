@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using PsyEval.Menu;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -118,10 +119,9 @@ namespace PsyEval.Calibration
             FinishExternalSession();
 
             SetProgress(1f);
-            ShowMessage(OutroTitle, OutroBody, "");
-            yield return Fade(1f);
-            narrator.Speak(OutroKey, MessageSpeech(OutroTitle, OutroBody));
+            yield return ShowNotice(OutroKey, OutroTitle, OutroBody, "Apăsați trăgaciul pentru a reveni la meniu");
             running = false;
+            ReturnToMenu.Load();
         }
 
         // ---------- functii folosite si de alte scene (ex. liftul) ----------
@@ -129,6 +129,12 @@ namespace PsyEval.Calibration
         public bool IsReady()
         {
             return ui != null;
+        }
+
+        // panoul se vede acum (sau tocmai apare / dispare)
+        public bool IsVisible()
+        {
+            return ui != null && ui.canvasGroup.alpha > 0f;
         }
 
         public void BeginExternalSession()

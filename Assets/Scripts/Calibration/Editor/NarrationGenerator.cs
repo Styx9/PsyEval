@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using PsyEval.Lift;
+using PsyEval.Menu;
 using PsyEval.Office;
 using UnityEditor;
 using UnityEngine;
@@ -21,6 +22,7 @@ namespace PsyEval.Calibration.EditorTools
         // noise_scale / noise_w = cat de variata e intonatia si ritmul
         const string CalmVoice = "--length_scale 1.12 --sentence_silence 0.35";
         const string PanickedVoice = "--length_scale 0.88 --noise_scale 0.9 --noise_w 1.0 --sentence_silence 0.15";
+        const string AngryVoice = "--length_scale 0.92 --noise_scale 0.8 --noise_w 0.9 --sentence_silence 0.25";
 
         [MenuItem("PsyEval/Generează vocea pentru scena deschisă (Piper TTS)")]
         static void Generate()
@@ -37,6 +39,7 @@ namespace PsyEval.Calibration.EditorTools
             // adunam toate textele din scena: id -> text
             var lines = new Dictionary<string, string>();
             var panickedLines = new Dictionary<string, string>(); // citite cu vocea agitata
+            var angryLines = new Dictionary<string, string>();    // citite cu vocea nervoasa (seful)
 
             CalibrationRoom room = Object.FindAnyObjectByType<CalibrationRoom>();
             if (room != null)
@@ -50,6 +53,9 @@ namespace PsyEval.Calibration.EditorTools
                     lines[CalibrationRoom.OutroKey] = CalibrationRoom.MessageSpeech(CalibrationRoom.OutroTitle, CalibrationRoom.OutroBody);
                 }
             }
+
+            if (Object.FindAnyObjectByType<MainMenu>() != null)
+                lines[MainMenu.ChoiceKey] = MainMenu.ChoiceQuestion;
 
             LiftScenario lift = Object.FindAnyObjectByType<LiftScenario>();
             if (lift != null)
@@ -73,9 +79,17 @@ namespace PsyEval.Calibration.EditorTools
             {
                 lines[OfficeScenario.IntroKey] = CalibrationRoom.MessageSpeech(OfficeScenario.IntroTitle, OfficeScenario.IntroBody);
 
+                lines[OfficeScenario.OutroKey] = CalibrationRoom.MessageSpeech(OfficeScenario.OutroTitle, OfficeScenario.OutroBody);
+
                 // colega: deocamdata cu vocea de barbat (calma), pana avem inregistrarile
                 for (int i = 0; i < OfficeScenario.ColleagueLines.Length; i++)
                     lines[OfficeScenario.ColleagueKeyPrefix + (i + 1)] = OfficeScenario.ColleagueLines[i];
+
+                lines[OfficeScenario.BossChoiceKey] = OfficeScenario.BossChoiceQuestion;
+                for (int i = 0; i < OfficeScenario.BossLines.Length; i++)
+                    angryLines[OfficeScenario.BossKeyPrefix + (i + 1)] = OfficeScenario.BossLines[i];
+                for (int i = 0; i < OfficeScenario.BossReactions.Length; i++)
+                    angryLines[OfficeScenario.BossReactionKeyPrefix + (i + 1)] = OfficeScenario.BossReactions[i];
             }
 
             if (lines.Count == 0)
@@ -90,12 +104,14 @@ namespace PsyEval.Calibration.EditorTools
             foreach (string oldFile in Directory.GetFiles(folder, "*.wav*"))
                 File.Delete(oldFile);
 
-            // fiecare replica, cu vocea ei: calma pentru narator, agitata pentru pasager
+            // fiecare replica, cu vocea ei: calma pentru narator, agitata pentru pasager, nervoasa pentru sef
             var jobs = new List<(string key, string text, string voice)>();
             foreach (var line in lines)
                 jobs.Add((line.Key, line.Value, CalmVoice));
             foreach (var line in panickedLines)
                 jobs.Add((line.Key, line.Value, PanickedVoice));
+            foreach (var line in angryLines)
+                jobs.Add((line.Key, line.Value, AngryVoice));
 
             int done = 0;
             foreach (var job in jobs)

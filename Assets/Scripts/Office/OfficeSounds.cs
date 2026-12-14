@@ -92,6 +92,22 @@ namespace PsyEval.Office
             });
         }
 
+        // Un dosar trantit pe birou: o palmă de carton, mai ascutita si mai scurta decat palma pe birou.
+        public static AudioClip FolderSlam()
+        {
+            var rng = new System.Random(21);
+            float low = 0f;
+            return Build("FolderSlam", 0.8f, (t, i) =>
+            {
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                low += (noise - low) * 0.45f;
+                float slap = (noise * 0.7f + low * 0.9f) * Mathf.Exp(-t * 45f);    // "plici" de carton si hartie
+                float desk = Mathf.Sin(2f * Mathf.PI * 110f * t) * Mathf.Exp(-t * 25f) * 0.6f; // biroul rasuna putin
+                float echo = t > 0.1f ? low * Mathf.Exp(-(t - 0.1f) * 12f) * 0.15f : 0f;
+                return slap + desk + echo;
+            });
+        }
+
         static float Note(float t, float start, float freq)
         {
             if (t < start) return 0f;
